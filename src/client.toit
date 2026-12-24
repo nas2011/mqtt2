@@ -334,7 +334,15 @@ class Client:
     transport_ = actual-transport
 
     state_ = STATE-CONNECTING
-    connect-internal_
+    connected := false
+    try:
+      connect-internal_
+      connected = true
+    finally:
+      if not connected:
+        state_ = STATE-DISCONNECTED
+        catch: actual-transport.close
+        transport_ = null
 
   connect-internal_ -> none:
     if logger_: logger_.debug "connecting" --tags={"client-id": options_.client-id}
@@ -494,15 +502,6 @@ class Client:
 
       msg := Message topic msg-packet.payload msg-packet.properties
 
-      // Handle Request/Response
-      correlation-data := msg.correlation-data
-      if correlation-data:
-        key := correlation-data.to-string
-        waiter := request-waiters_.get key
-        if waiter and topic == waiter.response-topic:
-          waiter.latch.set msg
-          return
-
       if msg-packet.qos == 0:
         deliver-message_ msg
       else if msg-packet.qos == 1:
@@ -520,6 +519,15 @@ class Client:
     if logger_: logger_.warn "received unhandled packet type: $(packet.type)"
 
   deliver-message_ msg/Message -> none:
+    // Handle Request/Response
+    correlation-data := msg.correlation-data
+    if correlation-data:
+      key := correlation-data.to-string
+      waiter := request-waiters_.get key
+      if waiter and msg.topic == waiter.response-topic:
+        waiter.latch.set msg
+        return
+
     metrics.messages-received++
     matched := false
     exact-sub := exact-subscriptions_.get msg.topic
