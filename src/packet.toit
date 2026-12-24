@@ -20,7 +20,9 @@ class BoundedReader_ extends io.Reader:
   read_ -> ByteArray?:
     if remaining_ == 0: return null
     data := reader_.read --max-size=remaining_
-    if data != null: remaining_ -= data.size
+    // The connection was closed in the middle of a packet.
+    if data == null: throw io.Reader.UNEXPECTED-END-OF-READER
+    remaining_ -= data.size
     return data
 
 /**
